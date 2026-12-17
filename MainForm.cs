@@ -17,6 +17,7 @@ public class MainForm : Form
     private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
     private readonly bool _startHidden;
     private bool _exiting;
+    private int _startupRetries = 60; // at logon the display driver may not answer yet; keep trying for ~2 minutes
 
     public MainForm(bool startHidden)
     {
@@ -25,7 +26,6 @@ public class MainForm : Form
         Text = "Dynamic Island";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
-        TopMost = true;
         KeyPreview = true;
         DoubleBuffered = true;
         BackColor = Theme.Window;
@@ -37,7 +37,7 @@ public class MainForm : Form
 
         MouseDown += DragWindow;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Hide(); };
-        _refreshTimer.Tick += (_, _) => { if (Visible) RefreshValues(); };
+        _refreshTimer.Tick += (_, _) => { if (Visible || _startupRetries > 0) RefreshValues(); };
         _updateTimer.Tick += async (_, _) => await Updater.CheckAndDownloadAsync();
     }
 
@@ -134,6 +134,7 @@ public class MainForm : Form
         if (!_brightness.Dragging)
         {
             int? level = BrightnessService.Get();
+            if (level != null) _startupRetries = 0; else if (_startupRetries > 0) _startupRetries--;
             _brightness.Enabled = level != null;
             _brightness.Value = level ?? 0;
             _brightnessValue.Text = level == null ? "n/a" : $"{_brightness.Value}%";
